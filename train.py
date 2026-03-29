@@ -2,7 +2,7 @@ import torch
 torch.backends.cuda.matmul.allow_tf32 = True
 import torch.nn as nn
 import transformers
-from utils import get_local_dir, get_local_run_dir, disable_dropout, init_distributed, get_open_port
+from utils import get_local_dir, get_local_run_dir, get_output_run_dir, disable_dropout, init_distributed, get_open_port
 import os
 import hydra
 import torch.multiprocessing as mp
@@ -16,12 +16,25 @@ import resource
 
 
 OmegaConf.register_new_resolver("get_local_run_dir", lambda exp_name, local_dirs: get_local_run_dir(exp_name, local_dirs))
+OmegaConf.register_new_resolver("get_output_run_dir", lambda exp_name, base_dir: get_output_run_dir(exp_name, base_dir))
 
 
 def worker_main(rank: int, world_size: int, config: DictConfig, policy: nn.Module, reference_model: Optional[nn.Module] = None):
     """Main function for each worker process (may be only 1 for BasicTrainer/TensorParallelTrainer)."""
     if 'FSDP' in config.trainer:
         init_distributed(rank, world_size, port=config.fsdp_port)
+
+    # Redirect stdout/stderr to per-rank log files under the repo outputs folder
+    # so logs always show up locally (even when checkpoints/caches are stored elsewhere).
+    try:
+        os.makedirs(config.output_run_dir, exist_ok=True)
+        log_path = os.path.join(config.output_run_dir, f"rank{rank}.log")
+        log_f = open(log_path, "a", buffering=1)
+        os.dup2(log_f.fileno(), 1)
+        os.dup2(log_f.fileno(), 2)
+    except Exception as e:
+        # If redirection fails, continue with normal stdout/stderr.
+        print(f"[rank {rank}] Warning: failed to redirect logs to outputs: {e}")
     
     if config.debug:
         wandb.init = lambda *args, **kwargs: None
@@ -68,21 +81,32 @@ def main(config: DictConfig):
 
     print(OmegaConf.to_yaml(config))
 
-    config_path = os.path.join(config.local_run_dir, 'config.yaml')
-    with open(config_path, 'w') as f:
-        OmegaConf.save(config, f)
+    # Save config snapshot both with the heavyweight run dir (checkpoints) and
+    # the lightweight output dir (logs).
+    os.makedirs(config.local_run_dir, exist_ok=True)
+    os.makedirs(config.output_run_dir, exist_ok=True)
+    for cfg_path in (os.path.join(config.local_run_dir, 'config.yaml'), os.path.join(config.output_run_dir, 'config.yaml')):
+        with open(cfg_path, 'w') as f:
+            OmegaConf.save(config, f)
 
     print('=' * 80)
-    print(f'Writing to {socket.gethostname()}:{config.local_run_dir}')
+    print(f'Checkpoints/caches: {socket.gethostname()}:{config.local_run_dir}')
+    print(f'Logs/outputs:       {socket.gethostname()}:{config.output_run_dir}')
     print('=' * 80)
  
     os.environ['XDG_CACHE_HOME'] = get_local_dir(config.local_dirs)
     print('building policy')
-    model_kwargs = {'device_map': 'balanced'} if config.trainer == 'BasicTrainer' else {}
+    # NOTE: `device_map='balanced'` relies on Transformers' dispatching across multiple GPUs.
+    # This can interact poorly with our manual batch-to-device moves in the trainers.
+    # Prefer explicit single-device placement for BasicTrainer (users who need multi-GPU memory
+    # should use FSDPTrainer or TensorParallelTrainer).
+    model_kwargs = {}
     policy_dtype = getattr(torch, config.model.policy_dtype)
     policy = transformers.AutoModelForCausalLM.from_pretrained(
         config.model.name_or_path, cache_dir=get_local_dir(config.local_dirs), low_cpu_mem_usage=True, torch_dtype=policy_dtype, **model_kwargs)
     disable_dropout(policy)
+    if config.trainer == 'BasicTrainer' and torch.cuda.is_available():
+        policy = policy.to('cuda:0')
 
     if config.loss.name in {'dpo', 'ipo'}:
         print('building reference model')
@@ -90,6 +114,8 @@ def main(config: DictConfig):
         reference_model = transformers.AutoModelForCausalLM.from_pretrained(
             config.model.name_or_path, cache_dir=get_local_dir(config.local_dirs), low_cpu_mem_usage=True, torch_dtype=reference_model_dtype, **model_kwargs)
         disable_dropout(reference_model)
+        if config.trainer == 'BasicTrainer' and torch.cuda.is_available():
+            reference_model = reference_model.to('cuda:0')
     else:
         reference_model = None
 

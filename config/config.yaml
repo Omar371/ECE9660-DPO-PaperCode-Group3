@@ -47,6 +47,12 @@ do_first_eval: true
 # an OmegaConf resolver that returns the local run directory, calling a function in utils.py
 local_run_dir: ${get_local_run_dir:${exp_name},${local_dirs}}
 
+# local directory for lightweight run artifacts (logs, config snapshots) in the repo
+output_base_dir: outputs
+
+# an OmegaConf resolver that returns the output run directory (under ./outputs)
+output_run_dir: ${get_output_run_dir:${exp_name},${output_base_dir}}
+
 # the learning rate
 lr: 5e-7
 

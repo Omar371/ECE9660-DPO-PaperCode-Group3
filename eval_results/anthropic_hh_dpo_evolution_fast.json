@@ -1,0 +1,50 @@
+{
+  "meta": {
+    "base_model": "EleutherAI/pythia-6.9b",
+    "n_prompts": 8,
+    "temperatures": [
+      1.0
+    ],
+    "judge_model": null,
+    "mock_judge": true,
+    "paper_prompt": "Appendix C.2 Dialogue GPT-4 win rate prompt"
+  },
+  "evolution": [
+    {
+      "checkpoint": "/mnt/datassd3/dpo_cache/oawadall/anthropic_dpo_pythia69_dpo_2026-03-27_15-08-47_128149/step-19968/policy.pt",
+      "step": 19968,
+      "temperature_sweep": {
+        "1.0": {
+          "win_rate": 0.625,
+          "n_judged": 8,
+          "n_skipped": 0,
+          "stderr": 0.1711632992203644
+        }
+      }
+    },
+    {
+      "checkpoint": "/mnt/datassd3/dpo_cache/oawadall/anthropic_dpo_pythia69_dpo_2026-03-27_15-08-47_128149/step-99840/policy.pt",
+      "step": 99840,
+      "temperature_sweep": {
+        "1.0": {
+          "win_rate": 0.5,
+          "n_judged": 8,
+          "n_skipped": 0,
+          "stderr": 0.1767766952966369
+        }
+      }
+    },
+    {
+      "checkpoint": "/mnt/datassd3/dpo_cache/oawadall/anthropic_dpo_pythia69_dpo_2026-03-27_15-08-47_128149/LATEST/policy.pt",
+      "step": 160768,
+      "temperature_sweep": {
+        "1.0": {
+          "win_rate": 0.5,
+          "n_judged": 8,
+          "n_skipped": 0,
+          "stderr": 0.1767766952966369
+        }
+      }
+    }
+  ]
+}

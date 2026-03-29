@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments & local caches
+env/
+.venv/
+.cache/
+
+# Training / experiment outputs (large)
+outputs/
+wandb/
+
+# Logs & pid files
+*.log
+.last_run_pid
+
+# Model checkpoints (use Hugging Face or release assets; too large for git)
+*.pt
+*.bin
+*.safetensors
+
+# Hydra multirun clutter (optional)
+outputs/**/.hydra/

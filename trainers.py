@@ -16,8 +16,12 @@ from torch.distributed.fsdp import (
 )
 from torch.distributed.fsdp.api import FullStateDictConfig, FullOptimStateDictConfig
 from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
-import tensor_parallel as tp
 import contextlib
+
+# `tensor_parallel` (and its transitive deps like `peft`) can have tight version constraints
+# on `transformers`. Since it's only needed for `TensorParallelTrainer`, we import it lazily
+# so users of `BasicTrainer` / `FSDPTrainer` don't need to satisfy those constraints.
+tp = None
 
 from preference_datasets import get_batch_iterator
 from utils import (
@@ -106,6 +110,14 @@ def _get_batch_logps(logits: torch.FloatTensor, labels: torch.LongTensor, averag
 
     # dummy token; we'll ignore the losses on these tokens later
     labels[labels == -100] = 0
+
+    # Safety: ensure labels are always valid indices into the vocab to avoid CUDA "index out of bounds"
+    # crashes inside torch.gather (can happen rarely if some upstream tokenization produces invalid ids).
+    vocab_size = logits.shape[-1]
+    invalid = (labels < 0) | (labels >= vocab_size)
+    if invalid.any():
+        loss_mask = loss_mask & (~invalid)
+        labels = labels.masked_fill(invalid, 0)
 
     per_token_logps = torch.gather(logits.log_softmax(-1), dim=2, index=labels.unsqueeze(2)).squeeze(2)
 
@@ -527,6 +539,19 @@ class TensorParallelTrainer(BasicTrainer):
            Based on https://github.com/BlackSamorez/tensor_parallel. Note sampling is extremely slow,
               see https://github.com/BlackSamorez/tensor_parallel/issues/66.
         """
+        global tp
+        if tp is None:
+            try:
+                import tensor_parallel as _tp
+                tp = _tp
+            except Exception as e:
+                raise ImportError(
+                    "TensorParallelTrainer requires the optional dependency `tensor-parallel` "
+                    "(and compatible versions of its dependencies, e.g. `peft`/`transformers`). "
+                    "Either install a compatible stack or switch to `trainer=BasicTrainer` or "
+                    "`trainer=FSDPTrainer`."
+                ) from e
+
         super().__init__(policy, config, seed, run_dir, reference_model, rank, world_size)
         
         rank0_print('Sharding policy...')

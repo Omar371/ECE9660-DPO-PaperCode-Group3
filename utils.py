@@ -61,6 +61,19 @@ def get_local_run_dir(exp_name: str, local_dirs: List[str]) -> str:
     return run_dir
 
 
+def get_output_run_dir(exp_name: str, base_dir: str = "outputs") -> str:
+    """
+    Create a run directory under the repo's local outputs folder.
+    This is intended for lightweight run artifacts like logs/config snapshots, while
+    large artifacts (checkpoints, model/dataset caches) can live elsewhere.
+    """
+    now = datetime.now()
+    timestamp = now.strftime("%Y-%m-%d_%H-%M-%S_%f")
+    run_dir = os.path.join(base_dir, f"{exp_name}_{timestamp}")
+    os.makedirs(run_dir, exist_ok=True)
+    return run_dir
+
+
 def slice_and_move_batch_for_device(batch: Dict, rank: int, world_size: int, device: str) -> Dict:
     """Slice a batch into chunks, and move each chunk to the specified device."""
     chunk_size = len(list(batch.values())[0]) // world_size

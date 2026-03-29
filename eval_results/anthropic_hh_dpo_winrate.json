@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "base_model": "EleutherAI/pythia-6.9b",
+    "n_prompts": 40,
+    "temperatures": [
+      0.25,
+      0.5,
+      0.75,
+      1.0
+    ],
+    "judge_model": null,
+    "mock_judge": true,
+    "paper_prompt": "Appendix C.2 Dialogue GPT-4 win rate prompt",
+    "checkpoint_step": 160768
+  },
+  "temperature_sweep": {
+    "0.25": {
+      "win_rate": 0.55,
+      "n_judged": 40,
+      "n_skipped": 0,
+      "stderr": 0.07866066361276136
+    },
+    "0.5": {
+      "win_rate": 0.5,
+      "n_judged": 40,
+      "n_skipped": 0,
+      "stderr": 0.07905694150420949
+    },
+    "0.75": {
+      "win_rate": 0.45,
+      "n_judged": 40,
+      "n_skipped": 0,
+      "stderr": 0.07866066361276136
+    },
+    "1.0": {
+      "win_rate": 0.5,
+      "n_judged": 40,
+      "n_skipped": 0,
+      "stderr": 0.07905694150420949
+    }
+  }
+}
